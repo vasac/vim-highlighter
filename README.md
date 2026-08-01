@@ -2,7 +2,7 @@
 
 # Vim Highlighter
 
- <p><h6> &nbsp;&nbsp; ver 1.64.1 </h6></p>
+ <p><h6> &nbsp;&nbsp; ver 1.65 </h6></p>
 
  <img width="220" alt="highlighter" align="right" src="https://user-images.githubusercontent.com/83812658/136645135-46bbe613-0ac7-4688-9deb-4bc28ae627f3.jpg">
  <h3> Introduction </h3>
@@ -23,7 +23,8 @@
  [Save & Load](#save--load) &nbsp;&nbsp;&nbsp;
  [Sync Mode](#sync-mode) <br> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
  [Find in Files](#find-in-files) <br> &nbsp;&nbsp;&nbsp;&nbsp;
- [Customizing Colors](#customizing-colors) <br> &nbsp;&nbsp;
+ [Customizing Colors](#customizing-colors) &nbsp;&nbsp;&nbsp;
+ [Color Picker](#color-picker) <br> &nbsp;&nbsp;
  [Configuration](#configuration-examples) <br> &nbsp;&nbsp;
 
  <details>
@@ -32,6 +33,7 @@
 
  | version | feature | key map |
  |:--:|:--|:--:|
+ | 1.65 | [Color Picker](#color-picker)&nbsp; and pinning | |
  | 1.62 | [Jump to Highlight](#jump-to-highlight)&nbsp; of the same color | O |
  | 1.60 | [Sync Mode](#sync-mode)&nbsp; across all tab-pages | |
  | 1.58 | [Positional Highlight](#positional-highlight)&nbsp; associated with a buffer | O |
@@ -444,6 +446,22 @@ in the search results. For example, in the mapping above, entering `1` `-` will 
  <br>
 
 Multiline highlight color numbers start at 80, `HiColor80`.
+
+ <br>
+
+## Color Picker
+
+Use the following command to open a visual picker containing all available regular highlight colors:
+
+```vim
+ :Hi colors
+```
+
+Each row shows a 15-character color swatch and its color number. The number can also be used with the existing numbered command, for example `:8 Hi+`.
+
+Use <kbd>j</kbd> or <kbd>J</kbd> to move down and <kbd>k</kbd> or <kbd>K</kbd> to move up. Press <kbd>Enter</kbd> to select the color for the next highlight and then continue normal color rotation. Press <kbd>Space</kbd> to pin the selected color so subsequent highlights keep using it. Opening the picker on that color and pressing <kbd>Space</kbd> again removes the pin. Press <kbd>Esc</kbd> or <kbd>q</kbd> to close without changing the selection.
+
+The picker marks the selected row with `>`, a pinned row with `*`, and a selected pinned row with `>*`. Pinning lasts for the current editor session and affects implicit regular pattern, visual, and single-line positional highlights. It remains active when highlights are cleared or loaded and when the color scheme changes. Explicit numbered colors remain one-use choices, and multiline colors `HiColor80`–`HiColor89` keep their independent rotation and are not shown in the picker.
 
  <br>
 

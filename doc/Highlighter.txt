@@ -13,7 +13,7 @@ vim:ft=help:nowrap:norl
                                                                              ~
 ------------------------------------------------------------------------------
 CONTENTS                                                           *Highlighter*
-                                                                    `ver 1.64.1`
+                                                                    `ver 1.65`
                  Introduction            |Hi-Introduction|
                  Key Map                 |Hi-Key-Map|
                  Jump to Highlight       |Hi-Jump-To-Highlight|
@@ -24,6 +24,7 @@ CONTENTS                                                           *Highlighter*
                  Sync Mode               |Hi-Sync-Mode|
                  Find in Files           |Hi-Find-In-Files|
                  Customizing Colors      |Hi-Customizing-Colors|
+                 Color Picker            |Hi-Color-Picker|
                  Commands                |Hi-Commands|
                  Options                 |Hi-Options|
                  Functions               |Hi-Functions|
@@ -342,6 +343,32 @@ Example 2 ~
 Multiline highlight color numbers start at 80, `HiColor80`.
 
 ------------------------------------------------------------------------------
+COLOR PICKER                                                   *Hi-Color-Picker*
+
+Use this command to open a visual picker containing all available regular
+highlight colors:
+>
+    :Hi colors
+<
+Each row contains a 15-character color swatch followed by its color number.
+The number can also be used with the existing numbered command, for example
+`:8 Hi+`.
+
+Use `j` or `J` to move down and `k` or `K` to move up. Press <Enter> to select
+the color for the next highlight and then continue normal color rotation.
+Press <Space> to pin the selected color so subsequent highlights keep using
+it. Opening the picker on that color and pressing <Space> again removes the
+pin. Press <Esc> or `q` to close without changing the selection.
+
+The selected row is marked with `>`, a pinned row with `*`, and a selected
+pinned row with `>*`. Pinning lasts for the current editor session and affects
+implicit regular pattern, visual, and single-line positional highlights.
+It remains active when highlights are cleared or loaded and when the color
+scheme changes. Explicit numbered colors remain one-use choices. Multiline
+colors `HiColor80` through `HiColor89` keep their independent rotation and are
+not shown in the picker.
+
+------------------------------------------------------------------------------
 COMMANDS                                                 *:HI*  *:Hi*  *Hi-Commands*
 
 Highlighter commands start with `Hi` or `HI` for easy typing, and are combined
@@ -441,6 +468,9 @@ with subsequent commands using an optional space.
 :Hi ls ~
     Open the |HiKeywords| directory using |netrw| to browse and manage the list of
     highlight files
+                                                                 *:HI:colors*
+:Hi colors ~
+    Open the |Hi-Color-Picker| to select or pin the regular highlight color
                                                                       *:Hi/Find*
 :Hi/Find ~
     `FIND IN FILES` command prompt activated by |HiFind| key in normal and visual
@@ -653,6 +683,8 @@ like to add, please feel free to open an issue.
 ------------------------------------------------------------------------------
 LOG                                                                     *Hi-Log*
 
+1.65~
+    Add |Hi-Color-Picker| and color pinning
 1.64.1~
     Improve |HiEffectOne|
 1.64~
@@ -836,5 +868,3 @@ code contributions and help in resolving issues.
 
 ------------------------------------------------------------------------------
 vim:ft=help:nowrap:norl:tw=80:ts=4:et
-
-

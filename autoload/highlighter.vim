@@ -2,7 +2,7 @@
 " Author: Azabiong
 " License: MIT
 " Source: https://github.com/azabiong/vim-highlighter
-" Version: 1.64.1
+" Version: 1.65
 
 scriptencoding utf-8
 if exists("s:Version")
@@ -23,7 +23,7 @@ let g:HiBackup = get(g:, 'HiBackup', 1)
 let g:HiSetToggle = get(g:, 'HiSetToggle', 0)
 let g:HiFindLines = 0
 
-let s:Version   = '1.64.1'
+let s:Version   = '1.65'
 let s:Sync      = {'mode':0, 'ver':0, 'match':[], 'add':[], 'del':[], 'prev':0}
 let s:Keywords  = {'plug': expand('<sfile>:h').'/keywords', '.':[]}
 let s:Guide     = {'tid':0, 'line':0, 'left':0, 'right':0, 'win':0, 'mid':0, 'str':''}
@@ -41,6 +41,8 @@ let s:FindTools = ['rg -H --color=never --no-heading --column --smart-case',
                   \'grep -H -EnrI --exclude-dir=.git',
                   \'git grep -EnI --no-color --column']
 let s:EffectOne = {'tid':0, 'color':'', 'rgb':[], 'frame':{}}
+let s:Pin       = 0
+let s:Picker    = {'backend':'', 'win':0, 'buf':0, 'origin':0, 'colors':[], 'index':0, 'height':0, 'first':1}
 
 const s:FL = s:FindList
 const s:Group = 'HiColor'
@@ -206,6 +208,42 @@ function s:MultilineColor(color)
   return 80 <= a:color && a:color < 90
 endfunction
 
+function s:ListRegularColors()
+  let l:list = []
+  for l:number in range(1, 79) + range(90, 99)
+    if !empty(s:GetColor(s:Group.l:number))
+      call add(l:list, l:number)
+    endif
+  endfor
+  return l:list
+endfunction
+
+function s:ResolveRegularColor(number)
+  if a:number
+    return hlexists(s:Group.a:number) ? a:number : 1
+  endif
+
+  if s:Pin
+    if !empty(s:GetColor(s:Group.s:Pin))
+      return s:Pin
+    endif
+    let s:Pin = 0
+  endif
+  if !empty(s:GetColor(s:Group.s:Number[0]))
+    return s:Number[0]
+  elseif !empty(s:GetColor(s:Group.'1'))
+    return 1
+  endif
+  let l:colors = s:ListRegularColors()
+  return get(l:colors, 0, 1)
+endfunction
+
+function s:AdvanceRegularColor(color, explicit)
+  if !s:MultilineColor(a:color) && (a:explicit || !s:Pin || s:Pin != a:color)
+    let s:Number[0] = a:color + 1
+  endif
+endfunction
+
 function s:SetHighlight(cmd, mode, num)
   if a:mode == 'n' && s:CheckRepeat(60) | return | endif
 
@@ -222,8 +260,7 @@ function s:SetHighlight(cmd, mode, num)
     return
   elseif a:cmd == '+'
     let l:number = a:num ? a:num : (v:count ? v:count : 0)
-    let l:color = l:number ? l:number : s:Number[0]
-    let l:color = hlexists(s:Group.l:color) ? l:color : 1
+    let l:color = s:ResolveRegularColor(l:number)
   else
     let l:color = 0
   endif
@@ -285,9 +322,7 @@ function s:SetHighlight(cmd, mode, num)
       call s:UpdateJump(l:pattern, l:group)
       let s:Search = match(@/, l:pattern.l:case) != -1 || match(l:pattern, @/.l:case) != -1
     endif
-    if !s:MultilineColor(l:color)
-      let s:Number[0] = l:color + 1
-    endif
+    call s:AdvanceRegularColor(l:color, !!l:number)
   else
     if s:GetFocusMode('>', '')
       let l:deleted = 0
@@ -418,8 +453,12 @@ function s:SetPosHighlight(block, num)
     return
   endif
   let l:pack = (l:rect[0] != l:rect[2])
-  let l:color = a:num ? a:num : s:Number[l:pack]
-  let l:color = hlexists(s:Group.l:color) ? l:color : [1, 80][l:pack]
+  if l:pack
+    let l:color = a:num ? a:num : s:Number[1]
+    let l:color = hlexists(s:Group.l:color) ? l:color : 80
+  else
+    let l:color = s:ResolveRegularColor(a:num)
+  endif
   let l:group = s:Group.l:color
   let l:full = l:rect[3] < 0
 
@@ -472,8 +511,12 @@ function s:SetPosHighlight(block, num)
       call nvim_buf_set_extmark(0, s:NS, l:rect[0], l:rect[1], l:opts)
     endif
   endif
-  if l:pack == s:MultilineColor(l:color)
-    let s:Number[l:pack] = l:color + 1
+  if l:pack
+    if s:MultilineColor(l:color)
+      let s:Number[1] = l:color + 1
+    endif
+  else
+    call s:AdvanceRegularColor(l:color, !!a:num)
   endif
   call s:UpdateJump(s:GetJump()[0], l:group)
 endfunction
@@ -2413,6 +2456,194 @@ function highlighter#Airline(...)
   endif
 endfunction
 
+function s:ColorPickerLines()
+  let l:lines = []
+  let l:swatch = repeat('█', 15)
+  let l:selected = s:Picker.colors[s:Picker.index]
+  for l:color in s:Picker.colors
+    if l:color == l:selected && l:color == s:Pin
+      let l:gutter = '>*'
+    elseif l:color == l:selected
+      let l:gutter = '> '
+    elseif l:color == s:Pin
+      let l:gutter = '* '
+    else
+      let l:gutter = '  '
+    endif
+    call add(l:lines, l:gutter.l:swatch.' '.printf('%2d', l:color))
+  endfor
+  return l:lines
+endfunction
+
+function s:ColorPickerRender()
+  let l:lines = s:ColorPickerLines()
+  let l:swatch_length = strlen(repeat('█', 15))
+  if s:Picker.backend ==# 'nvim'
+    if !nvim_buf_is_valid(s:Picker.buf) || !nvim_win_is_valid(s:Picker.win)
+      return
+    endif
+    call setbufvar(s:Picker.buf, '&modifiable', 1)
+    call nvim_buf_set_lines(s:Picker.buf, 0, -1, v:true, l:lines)
+    call nvim_buf_clear_namespace(s:Picker.buf, s:Picker.ns, 0, -1)
+    for l:i in range(len(s:Picker.colors))
+      call nvim_buf_set_extmark(s:Picker.buf, s:Picker.ns, l:i, 2,
+            \ {'end_col':2 + l:swatch_length, 'hl_group':s:Group.s:Picker.colors[l:i]})
+    endfor
+    call setbufvar(s:Picker.buf, '&modifiable', 0)
+    call nvim_win_set_cursor(s:Picker.win, [s:Picker.index + 1, 0])
+  else
+    if empty(popup_getpos(s:Picker.win))
+      return
+    endif
+    call prop_clear(1, len(l:lines), {'bufnr':s:Picker.buf})
+    call setbufline(s:Picker.buf, 1, l:lines)
+    for l:i in range(len(s:Picker.colors))
+      call prop_add(l:i + 1, 3, {'bufnr':s:Picker.buf, 'length':l:swatch_length,
+            \ 'type':'HiPicker'.s:Picker.colors[l:i]})
+    endfor
+    if s:Picker.index + 1 < s:Picker.first
+      let s:Picker.first = s:Picker.index + 1
+    elseif s:Picker.index + 1 >= s:Picker.first + s:Picker.height
+      let s:Picker.first = s:Picker.index - s:Picker.height + 2
+    endif
+    call popup_setoptions(s:Picker.win, {'firstline':s:Picker.first})
+  endif
+endfunction
+
+function s:ColorPickerClose(restore=1)
+  let l:backend = s:Picker.backend
+  let l:win = s:Picker.win
+  let l:buf = s:Picker.buf
+  let l:origin = s:Picker.origin
+  let s:Picker = {'backend':'', 'win':0, 'buf':0, 'origin':0,
+                \ 'colors':[], 'index':0, 'height':0, 'first':1}
+
+  if l:backend ==# 'nvim'
+    if l:win && nvim_win_is_valid(l:win)
+      call nvim_win_close(l:win, v:true)
+    endif
+    if l:buf && nvim_buf_is_valid(l:buf)
+      call nvim_buf_delete(l:buf, {'force':v:true})
+    endif
+  elseif l:backend ==# 'vim' && l:win && !empty(popup_getpos(l:win))
+    call popup_close(l:win)
+  endif
+
+  if a:restore && l:origin && win_id2win(l:origin)
+    call win_gotoid(l:origin)
+  endif
+endfunction
+
+function s:ColorPickerFinish(action)
+  if empty(s:Picker.colors)
+    return s:ColorPickerClose()
+  endif
+  let l:color = s:Picker.colors[s:Picker.index]
+  if a:action ==# 'space'
+    let s:Pin = (s:Pin == l:color) ? 0 : l:color
+    let s:Number[0] = l:color
+  elseif a:action ==# 'enter'
+    let s:Pin = 0
+    let s:Number[0] = l:color
+  endif
+  call s:ColorPickerClose()
+endfunction
+
+function s:ColorPickerKey(action)
+  if empty(s:Picker.colors)
+    return
+  elseif a:action ==# 'down'
+    let s:Picker.index = min([s:Picker.index + 1, len(s:Picker.colors) - 1])
+    call s:ColorPickerRender()
+  elseif a:action ==# 'up'
+    let s:Picker.index = max([s:Picker.index - 1, 0])
+    call s:ColorPickerRender()
+  elseif a:action ==# 'space' || a:action ==# 'enter'
+    call s:ColorPickerFinish(a:action)
+  elseif a:action ==# 'cancel'
+    call s:ColorPickerClose()
+  endif
+endfunction
+
+function s:ColorPickerFilter(win, key)
+  if a:key ==# 'j' || a:key ==# 'J'
+    call s:ColorPickerKey('down')
+  elseif a:key ==# 'k' || a:key ==# 'K'
+    call s:ColorPickerKey('up')
+  elseif a:key ==# ' ' || a:key ==# "\<Space>"
+    call s:ColorPickerKey('space')
+  elseif a:key ==# "\<CR>" || a:key ==# "\<Enter>"
+    call s:ColorPickerKey('enter')
+  elseif a:key ==# "\<Esc>" || a:key ==# 'q'
+    call s:ColorPickerKey('cancel')
+  endif
+  return 1
+endfunction
+
+function s:ColorPickerNvimMaps(buf)
+  let l:prefix = '<Cmd>call '.expand('<SID>').'ColorPickerKey('
+  for [l:key, l:action] in [['j', 'down'], ['J', 'down'], ['k', 'up'], ['K', 'up'],
+        \ ['<Space>', 'space'], ['<CR>', 'enter'], ['<Esc>', 'cancel'], ['q', 'cancel']]
+    call nvim_buf_set_keymap(a:buf, 'n', l:key, l:prefix.string(l:action).')<CR>',
+          \ {'silent':v:true, 'nowait':v:true, 'noremap':v:true})
+  endfor
+endfunction
+
+function s:ColorPicker()
+  if !empty(s:Picker.backend)
+    call s:ColorPickerClose(0)
+  endif
+
+  let l:colors = s:ListRegularColors()
+  if empty(l:colors)
+    echo ' Hi: no regular colors available'
+    return
+  endif
+  if s:Pin && index(l:colors, s:Pin) == -1
+    let s:Pin = 0
+  endif
+  let l:current = s:Pin ? s:Pin : s:Number[0]
+  let l:index = index(l:colors, l:current)
+  if l:index == -1
+    let l:index = 0
+  endif
+  let l:height = min([len(l:colors), max([1, &lines - 4])])
+  let s:Picker = {'backend':has('nvim') ? 'nvim' : 'vim', 'win':0, 'buf':0,
+                \ 'origin':win_getid(), 'colors':l:colors, 'index':l:index,
+                \ 'height':l:height, 'first':max([1, l:index - l:height + 2])}
+  let l:lines = s:ColorPickerLines()
+
+  if has('nvim')
+    let s:Picker.buf = nvim_create_buf(v:false, v:true)
+    let s:Picker.ns = nvim_create_namespace('HiColorPicker')
+    call setbufvar(s:Picker.buf, '&bufhidden', 'wipe')
+    call setbufvar(s:Picker.buf, '&swapfile', 0)
+    let l:config = {'relative':'editor', 'style':'minimal', 'border':'single',
+                  \ 'width':20, 'height':l:height,
+                  \ 'row':max([0, (&lines - l:height - 2) / 2]),
+                  \ 'col':max([0, (&columns - 22) / 2])}
+    let s:Picker.win = nvim_open_win(s:Picker.buf, v:true, l:config)
+    call setwinvar(s:Picker.win, '&wrap', 0)
+    call setwinvar(s:Picker.win, '&cursorline', 0)
+    call setwinvar(s:Picker.win, '&number', 0)
+    call setwinvar(s:Picker.win, '&relativenumber', 0)
+    call s:ColorPickerNvimMaps(s:Picker.buf)
+  else
+    let l:options = {'pos':'center', 'minwidth':20, 'maxwidth':20,
+                   \ 'minheight':l:height, 'maxheight':l:height,
+                   \ 'padding':[0, 0, 0, 0], 'border':[], 'wrap':0,
+                   \ 'scrollbar':len(l:colors) > l:height, 'mapping':0,
+                   \ 'filter':function('s:ColorPickerFilter'), 'zindex':200}
+    let s:Picker.win = popup_create(l:lines, l:options)
+    let s:Picker.buf = winbufnr(s:Picker.win)
+    for l:color in l:colors
+      call prop_type_add('HiPicker'.l:color,
+            \ {'bufnr':s:Picker.buf, 'highlight':s:Group.l:color, 'override':1})
+    endfor
+  endif
+  call s:ColorPickerRender()
+endfunction
+
 function highlighter#ColorScheme(op)
   if a:op == 'pre'
     let s:Custom = []
@@ -2505,9 +2736,9 @@ function highlighter#Complete(arg, line, pos)
   else  " commands
     let l:opt1 = ['+', '-', '>>', '<>']
     let l:opt2 = ['/next', '/previous', '/older', '/newer', '/open', '/close',
-                 \'save ', 'load ', 'ls', 'clear', 'default']
+                 \'save ', 'load ', 'ls', 'clear', 'colors', 'default']
     if l:len == 1 && l:part[0] ==? 'Hi'
-      return l:opt1 + opt2
+      return l:opt1 + l:opt2
     else
       let l:fields = 2 - (l:part[0] =~ 'Hi\S')
       if l:len == l:fields && !empty(a:arg)
@@ -2618,6 +2849,7 @@ function highlighter#Command(cmd, ...)
   elseif l:cmd ==# 'close'   | call s:FindCloseWin()
   elseif l:cmd ==# '/'       | call s:FindClear()
   elseif l:cmd ==? 'clear'   | call s:ClearHighlights()
+  elseif l:cmd ==? 'colors'  | call s:ColorPicker()
   elseif l:cmd ==? 'default' | call s:SetColors(1)
   elseif l:cmd ==? 'save'    | call s:SaveHighlight(l:val)
   elseif l:cmd ==? 'load'    | call s:LoadHighlight(l:val)
