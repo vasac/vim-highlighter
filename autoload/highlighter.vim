@@ -46,6 +46,7 @@ let s:Picker    = {'backend':'', 'win':0, 'buf':0, 'origin':0, 'colors':[], 'ind
 
 const s:FL = s:FindList
 const s:Group = 'HiColor'
+const s:PickerGroup = 'HighlighterPickerColor'
 
 function s:Load()
   if exists("s:Colors") | return 1 | endif
@@ -2456,6 +2457,44 @@ function highlighter#Airline(...)
   endif
 endfunction
 
+function s:ColorPickerValue(id, mode)
+  let l:reverse = synIDattr(a:id, 'reverse', a:mode) ==# '1'
+  let l:attrs = l:reverse ? ['fg', 'bg'] : ['bg', 'fg']
+  for l:attr in l:attrs
+    let l:what = l:attr.(a:mode ==# 'gui' ? '#' : '')
+    let l:value = synIDattr(a:id, l:what, a:mode)
+    if empty(l:value) && a:mode ==# 'gui'
+      let l:value = synIDattr(a:id, l:attr, a:mode)
+    endif
+    if !empty(l:value) && l:value !~? '^none$'
+      return l:value
+    endif
+  endfor
+  return ''
+endfunction
+
+function s:ColorPickerGroup(color)
+  return s:PickerGroup.a:color
+endfunction
+
+function s:SetColorPickerGroups()
+  for l:color in s:Picker.colors
+    let l:id = synIDtrans(hlID(s:Group.l:color))
+    let l:cterm = s:ColorPickerValue(l:id, 'cterm')
+    let l:gui = s:ColorPickerValue(l:id, 'gui')
+    let l:name = s:ColorPickerGroup(l:color)
+    execute 'silent! highlight clear '.l:name
+    let l:attrs = ['term=none', 'cterm=none', 'gui=none']
+    if !empty(l:cterm)
+      call extend(l:attrs, ['ctermfg='.l:cterm, 'ctermbg='.l:cterm])
+    endif
+    if !empty(l:gui)
+      call extend(l:attrs, ['guifg='.l:gui, 'guibg='.l:gui])
+    endif
+    execute 'highlight '.l:name.' '.join(l:attrs)
+  endfor
+endfunction
+
 function s:ColorPickerLines()
   let l:lines = []
   let l:swatch = repeat('█', 15)
@@ -2487,7 +2526,8 @@ function s:ColorPickerRender()
     call nvim_buf_clear_namespace(s:Picker.buf, s:Picker.ns, 0, -1)
     for l:i in range(len(s:Picker.colors))
       call nvim_buf_set_extmark(s:Picker.buf, s:Picker.ns, l:i, 2,
-            \ {'end_col':2 + l:swatch_length, 'hl_group':s:Group.s:Picker.colors[l:i]})
+            \ {'end_col':2 + l:swatch_length,
+            \  'hl_group':s:ColorPickerGroup(s:Picker.colors[l:i])})
     endfor
     call setbufvar(s:Picker.buf, '&modifiable', 0)
     call nvim_win_set_cursor(s:Picker.win, [s:Picker.index + 1, 0])
@@ -2611,6 +2651,7 @@ function s:ColorPicker()
   let s:Picker = {'backend':has('nvim') ? 'nvim' : 'vim', 'win':0, 'buf':0,
                 \ 'origin':win_getid(), 'colors':l:colors, 'index':l:index,
                 \ 'height':l:height, 'first':max([1, l:index - l:height + 2])}
+  call s:SetColorPickerGroups()
   let l:lines = s:ColorPickerLines()
 
   if has('nvim')
@@ -2638,7 +2679,7 @@ function s:ColorPicker()
     let s:Picker.buf = winbufnr(s:Picker.win)
     for l:color in l:colors
       call prop_type_add('HiPicker'.l:color,
-            \ {'bufnr':s:Picker.buf, 'highlight':s:Group.l:color, 'override':1})
+            \ {'bufnr':s:Picker.buf, 'highlight':s:ColorPickerGroup(l:color), 'override':1})
     endfor
   endif
   call s:ColorPickerRender()
@@ -2689,6 +2730,10 @@ function highlighter#ColorScheme(op)
         endif
       endfor
       unlet s:Custom
+    endif
+    if !empty(s:Picker.backend)
+      call s:SetColorPickerGroups()
+      call s:ColorPickerRender()
     endif
   endif
 endfunction
